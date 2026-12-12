@@ -7,6 +7,7 @@ import {
   readReport, buildNewFigures, diffMonth, fingerprint, monthAfterReplacement, allowedCategories, SECTION_LABEL,
   pendingReviewRows, heldByDefault,
 } from '../lib/reconcile.js'
+import { mappingKey } from '../lib/qbParser.js'
 import { computeRows } from './MonthlyTracker.jsx'
 
 const SUMMARY_ROWS = [
@@ -402,7 +403,7 @@ export default function Reconcile() {
   // Keep approved rows visible after they resolve, so a decision can be changed.
   for (const v of views.filter(v => v.plan)) {
     for (const item of v.file.report.items) {
-      if (effectiveApprovals[item.rawLabel] && !mappings.some(m => m.raw_label === item.rawLabel)) {
+      if (effectiveApprovals[item.rawLabel] && !mappings.some(m => mappingKey(m.raw_label) === mappingKey(item.rawLabel))) {
         const entry = (unresolvedByLabel[item.rawLabel] ??= { rawLabel: item.rawLabel, qbSection: item.qbSection, months: [] })
         if (!entry.months.some(m => m.month === v.month)) entry.months.push({ month: v.month, amountCents: item.amountCents })
       }

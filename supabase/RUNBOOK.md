@@ -53,6 +53,15 @@ Steps 3–4 and 5–9 are independent; either group can go first. Each migration
 
 Do steps 14 and 15 together. With only one of them done, the Overview and the Monthly Tracker disagree by the $20,000.
 
+**Mapping label matching** (labels match regardless of capitals and extra spaces):
+
+| # | Step | Who | Effect on figures |
+|---|------|-----|-------------------|
+| 16 | Snapshot, then apply `migrations/20261211000000_mapping_label_matching.sql` | Claude, on approval | None: no mapping, actual or audit record is changed |
+| 17 | Merge the mapping-matching PR | Claude, on approval | None until the next upload or reconcile |
+
+Apply the migration first. Until then the frontend must stay on the old build: with only the new frontend live, a Reconcile preview could treat a label as mapped that the database still rejects (it refuses safely; nothing is saved). The migration refuses to run, changing nothing, if two mappings for one company differ only in capitals or spacing.
+
 ## Creating your Supabase sign-in (step 5)
 
 1. Open the Supabase dashboard and select the project.
@@ -87,6 +96,13 @@ To reset a forgotten password, use the same Users page.
 - `uploads.source` also accepts `'reconciliation'`.
 - `anon` is denied on the new tables and functions; the signed-in owner can read the tables but change them only through `replace_company_actuals` and `restore_actuals_replacement`.
 - Run `tests/reconcile_replace_test.sql` on the local copy first. Do not run it against production (it rolls back, but uses made-up months).
+
+**After the mapping label matching migration:**
+- Every table's row count and every company-month actuals total are unchanged; the `mappings` rows are identical.
+- `mapping_key` exists and the unique index `mappings_company_label_key` is in place.
+- `resolve_pending_item` is still security invoker and `replace_company_actuals` still security definer, with the same grants.
+- Run `tests/mapping_label_matching_test.sql` on the local copy first. Do not run it against production.
+- The owner re-uploads November: GreenAce `6275 Licenses and permits` shows under Licenses & Permits, leaving only accounts that truly have no mapping.
 
 **After the SEP IRA migration:**
 - Table counts are unchanged except `categories` (+1), `mappings` (+1) and `budget` (+1).
@@ -142,6 +158,7 @@ Before the next migration:
 - **Intercompany:** `rollback/20261105000000_intercompany_reconciliation_down.sql` removes it while no transfer or reviewed month exists. After that, void a transfer to reverse both its eliminations together; June's restoring corrections can be reversed with the correction workflow.
 - **Reconcile:** `rollback/20261106000000_reconcile_replace_actuals_down.sql` removes it while no replacement exists. After that, restore replacements from the Reconcile page instead (history is never deleted).
 - **SEP IRA:** `rollback/20261122000000_sep_ira_expense_down.sql` removes the category, mapping and budget line while no SEP figure has been imported. After that, fix forward.
+- **Mapping label matching:** revert the frontend first, then run `rollback/20261211000000_mapping_label_matching_down.sql`. It restores exact-text matching and both functions exactly as before, and is safe at any time: no mapping or financial record is touched.
 - **Frontend:** redeploy the previous build from Netlify's Deploys page, or revert the merge on GitHub.
 
 ## Adding a person later

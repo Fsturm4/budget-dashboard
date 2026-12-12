@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx'
-import { extractFileHeader, extractLineItems, applyMappings, pendingActuals, QB_SECTION_TO_DASHBOARD } from './qbParser.js'
+import { extractFileHeader, extractLineItems, applyMappings, pendingActuals, mappingKey, QB_SECTION_TO_DASHBOARD } from './qbParser.js'
 import { MONTH_LABELS } from './config.js'
 
 const SINGLE_MONTH_LINE = /^(\w+)\s+(\d+)[-–](\d+),\s+(\d{4})$/
@@ -53,9 +53,9 @@ export function buildNewFigures(items, mappings, sectionBySlug, approvals) {
     .map(r => ({ category_slug: r.categorySlug, amount_cents: r.amountCents }))
 
   // Mappings that are new in this call (not already saved).
-  const saved = new Set(mappings.map(m => m.raw_label))
+  const saved = new Set(mappings.map(m => mappingKey(m.raw_label)))
   const newMappings = items
-    .filter(item => !saved.has(item.rawLabel) && approvals[item.rawLabel]?.action === 'map' && approvals[item.rawLabel].categorySlug)
+    .filter(item => !saved.has(mappingKey(item.rawLabel)) && approvals[item.rawLabel]?.action === 'map' && approvals[item.rawLabel].categorySlug)
     .map(item => ({ raw_label: item.rawLabel, qb_section: item.qbSection, category_slug: approvals[item.rawLabel].categorySlug }))
 
   return { rows, unresolved, pendingItems, newMappings }
@@ -116,9 +116,9 @@ export function pendingReviewRows(storedPending, heldItems) {
 // Accounts the user has not decided about that are already held in Pending Review in every loaded
 // month where the report contains them: they keep their current status (nothing is reclassified).
 export function heldByDefault(reportsByMonth, storedPendingByMonth, mappings) {
-  const mapped = new Set(mappings.map(m => m.raw_label))
+  const mapped = new Set(mappings.map(m => mappingKey(m.raw_label)))
   const labels = new Set()
-  for (const items of Object.values(reportsByMonth)) for (const i of items) if (!mapped.has(i.rawLabel)) labels.add(i.rawLabel)
+  for (const items of Object.values(reportsByMonth)) for (const i of items) if (!mapped.has(mappingKey(i.rawLabel))) labels.add(i.rawLabel)
   return [...labels].filter(label =>
     Object.entries(reportsByMonth).every(([month, items]) =>
       !items.some(i => i.rawLabel === label) || (storedPendingByMonth[month] ?? []).some(p => p.raw_label === label)))

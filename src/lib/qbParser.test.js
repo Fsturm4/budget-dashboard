@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as XLSX from 'xlsx'
-import { extractLineItems, applyMappings, pendingActuals } from './qbParser.js'
+import { extractLineItems, applyMappings, pendingActuals, mappingKey } from './qbParser.js'
 
 function qbFile(rows) {
   const workbook = XLSX.utils.book_new()
@@ -255,4 +255,28 @@ test('a wrong account-group subtotal still fails reconciliation', () => {
   const { mismatches } = extractLineItems(qbFile(rows))
 
   assert.deepEqual(mismatches, ['The "Cost of Goods Sold" account group is $400.00 in QuickBooks but its accounts add up to $410.00'])
+})
+
+test('labels are compared ignoring capitals, leading/trailing spaces and repeated spaces', () => {
+  assert.equal(mappingKey('6275 Licenses and permits'), mappingKey('6275 Licenses and Permits'))
+  assert.equal(mappingKey('  6275   Licenses\tand\u00a0Permits '), '6275 licenses and permits')
+  assert.notEqual(mappingKey('6275 Licenses and Permits'), mappingKey('6276 Licenses and Permits'))
+  assert.notEqual(mappingKey('6050 Office Expense'), mappingKey('6050 Office Expenses'))
+})
+
+test('an existing mapping matches a QuickBooks label that differs only in capitals or spacing', () => {
+  const items = [
+    { rawLabel: '6275 Licenses and permits', amountCents: 15389, qbSection: 'Expenses' },
+    { rawLabel: '6950  Rent & Lease', amountCents: 171300, qbSection: 'Expenses' },
+    { rawLabel: '8000 Gifts', amountCents: 15181, qbSection: 'Expenses' },
+  ]
+  const mappings = rules([['6275 Licenses and Permits', 'licenses_and_permits'], ['6950 Rent & Lease', 'rent_and_lease']])
+
+  const result = applyMappings(items, mappings, { licenses_and_permits: 'opex', rent_and_lease: 'opex' })
+
+  assert.deepEqual(result.mapped, [
+    { categorySlug: 'licenses_and_permits', amountCents: 15389 },
+    { categorySlug: 'rent_and_lease', amountCents: 171300 },
+  ])
+  assert.deepEqual(result.unmappedItems.map(i => i.rawLabel), ['8000 Gifts'])
 })

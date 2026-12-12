@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx'
 import { supabase } from '../lib/supabase.js'
 import { DASHBOARD_YEAR, MONTH_LABELS, COMPANY_LABELS, ACTUALS_STATUS } from '../lib/config.js'
 import { TABLE_ROWS } from '../lib/trackerRows.js'
+import { mappingKey } from '../lib/qbParser.js'
 
 const INPUT_ROWS    = TABLE_ROWS.filter(r => r.type === 'input')
 const CAT_LABELS    = Object.fromEntries(INPUT_ROWS.map(r => [r.slug, r.label]))
@@ -271,6 +272,11 @@ function AssumptionsSection() {
   )
 }
 
+function alreadyMappedMessage(existing) {
+  return `This account is already mapped as "${existing.raw_label}" → ${CAT_LABELS[existing.category_slug] ?? existing.category_slug}. ` +
+    'Capitals and spacing are ignored when matching QuickBooks labels, so no second mapping is needed. To change its category, use Edit on that row.'
+}
+
 function MappingsSection() {
   const [mappings,        setMappings]        = useState([])
   const [loading,         setLoading]         = useState(true)
@@ -312,14 +318,19 @@ function MappingsSection() {
   async function handleAddMapping() {
     const label = newRawLabel.trim()
     if (!label || !newCategorySlug) return
-    setSaving(true); setSaveError(null)
+    setSaveError(null)
+    const existing = filtered.find(m => mappingKey(m.raw_label) === mappingKey(label))
+    if (existing) { setSaveError(alreadyMappedMessage(existing)); return }
+    setSaving(true)
     const { error } = await supabase
       .from('mappings')
-      .upsert(
-        { company: mappingCompany, raw_label: label, category_slug: newCategorySlug },
-        { onConflict: 'company,raw_label' }
-      )
-    if (error) { setSaveError(error.message); setSaving(false); return }
+      .insert({ company: mappingCompany, raw_label: label, category_slug: newCategorySlug })
+    if (error) {
+      setSaveError(error.code === '23505'
+        ? `"${label}" is already mapped for this company (capitals and spacing are ignored). Reload the page and use Edit on that row to change its category.`
+        : error.message)
+      setSaving(false); return
+    }
     setNewRawLabel(''); setNewCategorySlug('')
     setSaving(false)
     load()
@@ -331,7 +342,7 @@ function MappingsSection() {
     <div className="settings-section">
       <p className="settings-section-note">
         Mappings translate QuickBooks line item labels to dashboard categories.
-        Adding a mapping for an existing label replaces the current mapping.
+        Labels match regardless of capitals and extra spaces. To change an existing mapping, use Edit on its row.
         New labels that appear in future uploads can be added here before re-uploading.
       </p>
       {saveError && <p className="settings-error">{saveError}</p>}

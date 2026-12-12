@@ -4,13 +4,21 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- The "succeeded" check sits outside the handler, so it cannot be caught and matched as if it
+-- were the expected error.
 create function pg_temp.expect_error(p_sql text, p_message_like text) returns void language plpgsql as $$
+declare v_succeeded boolean := false;
 begin
-  execute p_sql;
-  raise exception 'expected an error like "%" but the statement succeeded', p_message_like;
-exception when others then
-  if sqlerrm not like p_message_like then
-    raise exception 'expected an error like "%", got "%"', p_message_like, sqlerrm;
+  begin
+    execute p_sql;
+    v_succeeded := true;
+  exception when others then
+    if sqlerrm not like p_message_like then
+      raise exception 'expected an error like "%", got "%"', p_message_like, sqlerrm;
+    end if;
+  end;
+  if v_succeeded then
+    raise exception 'expected an error like "%" but the statement succeeded', p_message_like;
   end if;
 end $$;
 
@@ -94,9 +102,17 @@ end $$;
 select pg_temp.expect_error(format('select resolve_pending_item(%s, %L, %L)',
   (select id from pending_items where raw_label = '8999 Unassigned Expense'), 'other_income_expense', 'again'), 'This account has already been reclassified.');
 
--- 8. Reclassifying into a category with no row creates it; an optional mapping never replaces an existing one.
+-- 8. Reclassifying into a category with no row creates it; an optional mapping never replaces an existing one,
+--    and asking to save one that conflicts is refused rather than silently dropped.
 insert into mappings (company, raw_label, category_slug) values ('turf_pro', '6990 Unassigned Charge', 'bank_fees');
-select resolve_pending_item((select id from pending_items where raw_label = '6990 Unassigned Charge'), 'education', 'Training course (example)', true);
+select pg_temp.expect_error(format('select resolve_pending_item(%s, %L, %L, true)',
+  (select id from pending_items where raw_label = '6990 Unassigned Charge'), 'education', 'Training course (example)'),
+  '%already mapped as "6990 Unassigned Charge" to bank_fees. Nothing was changed.%');
+do $$ begin
+  assert (select status from pending_items where raw_label = '6990 Unassigned Charge') = 'pending', 'refused call left the item pending';
+  assert pg_temp.active_cents('turf_pro', 'education') is null, 'refused call wrote no actuals';
+end $$;
+select resolve_pending_item((select id from pending_items where raw_label = '6990 Unassigned Charge'), 'education', 'Training course (example)', false);
 do $$ begin
   assert pg_temp.active_cents('turf_pro', 'education') = 4050, 'new Education row created';
   assert pg_temp.active_cents('turf_pro', 'pending_opex') = 0, 'pending operating line emptied';
