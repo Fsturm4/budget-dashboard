@@ -14,7 +14,7 @@
 begin;
 
 create function public.mapping_key(p_label text) returns text
-language sql immutable parallel safe as $$
+language sql immutable parallel safe set search_path = '' as $$
   select pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.lower(p_label), '[ \t\n\v\f\r\u00a0]+', ' ', 'g'), ' ')
 $$;
 revoke execute on function public.mapping_key(text) from public, anon;
