@@ -143,3 +143,12 @@ test('only accounts already held in Pending Review in every month they appear ke
   assert.deepEqual(heldByDefault({ 4: reports[4] }, held, []), ['Uncategorized Expense'])
   assert.deepEqual(heldByDefault({ 4: reports[4] }, held, [{ raw_label: 'Uncategorized Expense' }]), [])
 })
+
+test('a label that differs from a saved mapping only in capitals or spacing is already mapped: no new mapping, not held', () => {
+  const items = [{ rawLabel: '6800 office  expense', amountCents: 1000, qbSection: 'Expenses' }]
+  const plan = buildNewFigures(items, MAPPINGS, SECTIONS, {})
+  assert.deepEqual(plan.unresolved, [])
+  assert.deepEqual(plan.newMappings, [])
+  assert.deepEqual(plan.rows, [{ category_slug: 'office_expense', amount_cents: 1000 }])
+  assert.deepEqual(heldByDefault({ 4: items }, {}, MAPPINGS), [])
+})

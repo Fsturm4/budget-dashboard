@@ -182,6 +182,12 @@ function dashboardCents({ qbSection, amountCents }, dashboardSection) {
   return qbSection === 'Other Expenses' && dashboardSection === 'other' ? -amountCents : amountCents
 }
 
+// The form a QuickBooks label is compared in: case, leading/trailing spaces and
+// repeated spaces are ignored. Must match public.mapping_key() in the database.
+export function mappingKey(label) {
+  return label.toLowerCase().replace(/[ \t\n\v\f\r\u00a0]+/g, ' ').replace(/^ | $/g, '')
+}
+
 // Applies the mappings table rules to a set of raw line items.
 // mappings:      array of { raw_label: string, category_slug: string }
 // sectionBySlug: { [category_slug]: 'revenue' | 'cogs' | 'opex' | 'other' }
@@ -195,13 +201,13 @@ function dashboardCents({ qbSection, amountCents }, dashboardSection) {
 // The caller must not write actuals while unmappedItems is non-empty, unless
 // each one has been explicitly approved for Pending Review (see pendingActuals).
 export function applyMappings(rawItems, mappings, sectionBySlug) {
-  const ruleMap = new Map(mappings.map(m => [m.raw_label, m.category_slug]))
+  const ruleMap = new Map(mappings.map(m => [mappingKey(m.raw_label), m.category_slug]))
 
   const totals        = {}
   const unmappedItems = []
 
   for (const item of rawItems) {
-    const slug = ruleMap.get(item.rawLabel)
+    const slug = ruleMap.get(mappingKey(item.rawLabel))
     if (!slug) {
       unmappedItems.push(item)
       continue
